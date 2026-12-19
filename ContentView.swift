@@ -18,6 +18,8 @@ struct ContentView: View {
                     .buttonStyle(.borderedProminent)
                 Button("停止") { engine.stop() }
                     .buttonStyle(.bordered)
+                Button("刷新") { engine.webView.reload() }
+                    .buttonStyle(.bordered)
                 Spacer()
                 Text(engine.status)
                     .font(.footnote)
@@ -38,9 +40,8 @@ struct WebViewContainer: UIViewRepresentable {
 }
 
 // ================= 刷课引擎 =================
-// 原生代码驱动状态机, 网页里只注入"点击/滚动"这类小动作。
-// 因为网页每次跳转都会销毁 JS 上下文, 长时间循环必须放在原生侧。
-final class BrushEngine: NSObject, ObservableObject, WKNavigationDelegate, WKScriptMessageHandler {
+final class BrushEngine: NSObject, ObservableObject,
+                         WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     @Published var status = "就绪"
 
     let webView: WKWebView
@@ -54,7 +55,6 @@ final class BrushEngine: NSObject, ObservableObject, WKNavigationDelegate, WKScr
     private var currentTitle = ""
     private var timer: DispatchWorkItem?
 
-    // 视频/文章列表页 URL(按实际页面调整)
     private let videoURL = URL(string: "https://www.xuexi.cn/navigate/learning")!
     private let articleURL = URL(string: "https://www.xuexi.cn/")!
 
@@ -69,10 +69,15 @@ final class BrushEngine: NSObject, ObservableObject, WKNavigationDelegate, WKScr
         let config = WKWebViewConfiguration()
         config.userContentController = uc
         config.websiteDataStore = .default()   // 持久化登录 cookie
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
         uc.add(self, name: "log")
         webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsBackForwardNavigationGestures = true
+        // 明确手机 UA, 确保站点返回移动版页面
+        webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
         webView.load(URLRequest(url: articleURL))
     }
 
@@ -124,7 +129,6 @@ final class BrushEngine: NSObject, ObservableObject, WKNavigationDelegate, WKScr
         timer = work
         DispatchQueue.main.asyncAfter(deadline: .now() + stay, execute: work)
         if mode == 1 {
-            // 文章: 停留期间多滚动几次模拟阅读
             for i in 1...4 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + stay * Double(i) / 5.0) {
                     self.eval("window.__brushHelpers && __brushHelpers.scroll()", completion: nil)
@@ -143,7 +147,6 @@ final class BrushEngine: NSObject, ObservableObject, WKNavigationDelegate, WKScr
         done += 1
         if done >= target {
             if mode == 0 {
-                // 视频刷完, 转文章
                 mode = 1
                 target = 25
                 done = 0
@@ -169,6 +172,32 @@ final class BrushEngine: NSObject, ObservableObject, WKNavigationDelegate, WKScr
 
     private func setStatus(_ s: String) {
         DispatchQueue.main.async { self.status = s }
+    }
+
+    // ===== WKUIDelegate: 拦截 target=_blank / window.open, 在当前页打开 =====
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if navigationAction.targetFrame == nil {
+            webView.load(navigationAction.request)
+        }
+        return nil
+    }
+
+    // ===== JS 弹窗处理 =====
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        completionHandler()
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (String?) -> Void) {
+        completionHandler(defaultText)
     }
 
     func userContentController(_ u: WKUserContentController, didReceive m: WKScriptMessage) {
