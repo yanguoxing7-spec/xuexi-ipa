@@ -1,0 +1,36 @@
+name: XueXiBrush
+options:
+  bundleIdPrefix: com.xuexi
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.7"
+targets:
+  XueXiBrush:
+    type: application
+    platform: iOS
+    sources:
+      - ContentView.swift
+    resources:
+      - brush.js
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xuexi.brush
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 学习强国刷课
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""
+schemes:
+  XueXiBrush:
+    build:
+      targets:
+        XueXiBrush: all
+    run:
+      config: Release
